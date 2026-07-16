@@ -15,6 +15,13 @@ def log(msg):
     print(msg, file=sys.stderr, flush=True)
 
 
+# torch >= 2.9 headers are no longer valid C++17 (e.g. ATen's List_inl.h uses
+# C++20 typename deduction in dependent scopes), so pass the standard the
+# installed torch requires instead of relying on the builder's C++17 default.
+_torch_ver = tuple(int(x) for x in torch.__version__.split("+")[0].split(".")[:2])
+CPP_STD = "-std=c++20" if _torch_ver >= (2, 9) else "-std=c++17"
+
+
 def configure_cuda():
     """Configure CUDA/ROCm backend."""
     fallback_archs = [
@@ -24,7 +31,7 @@ def configure_cuda():
     ]
 
     log("Compiling for CUDA.")
-    compiler_args = {"cxx": ["-O3", "-DFUSED_SSIM_CUDA"], "nvcc": ["-O3", "-DFUSED_SSIM_CUDA"]}
+    compiler_args = {"cxx": ["-O3", CPP_STD, "-DFUSED_SSIM_CUDA"], "nvcc": ["-O3", CPP_STD, "-DFUSED_SSIM_CUDA"]}
 
     if torch.version.hip:
         log("Detected AMD GPU with ROCm/HIP")
@@ -72,7 +79,7 @@ def configure_cuda():
 def configure_mps():
     """Configure Apple MPS backend."""
     log("Compiling for MPS.")
-    compiler_args = {"cxx": ["-O3", "-std=c++17", "-ObjC++", "-Wno-unused-parameter"]}
+    compiler_args = {"cxx": ["-O3", CPP_STD, "-ObjC++", "-Wno-unused-parameter"]}
     link_args = ["-framework", "Metal", "-framework", "Foundation"]
     return CppExtension, ["ssim.mm","ext.cpp"], "fused_ssim_mps", compiler_args, link_args, "Apple Silicon (MPS)"
 
@@ -82,7 +89,7 @@ def configure_xpu():
     log("Compiling for XPU.")
     os.environ['CXX'] = 'icpx'
 
-    compiler_args = {"cxx": ["-O3", "-std=c++17", "-fsycl"]}
+    compiler_args = {"cxx": ["-O3", CPP_STD, "-fsycl"]}
     link_args = ["-fsycl"]
 
     try:
